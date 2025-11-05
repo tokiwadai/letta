@@ -255,8 +255,20 @@ class Settings(BaseSettings):
     disable_sqlalchemy_pooling: bool = True
     db_max_concurrent_sessions: Optional[int] = None
 
+    # Redis configuration
     redis_host: Optional[str] = Field(default=None, description="Host for Redis instance")
     redis_port: Optional[int] = Field(default=6379, description="Port for Redis instance")
+    
+    # Valkey GLIDE configuration
+    valkey_host: Optional[str] = Field(default=None, description="Host for Valkey instance")
+    valkey_port: Optional[int] = Field(default=6379, description="Port for Valkey instance")
+    valkey_password: Optional[str] = Field(default=None, description="Password for Valkey instance")
+    valkey_db: Optional[int] = Field(default=0, description="Database number for Valkey instance")
+    valkey_tls: bool = Field(default=False, description="Enable TLS for Valkey connection")
+    valkey_cluster_mode: bool = Field(default=False, description="Enable cluster mode for Valkey")
+    
+    # Cache backend selection
+    cache_backend: str = Field(default="redis", description="Cache backend: 'redis', 'valkey', or 'none'")
 
     plugin_register: Optional[str] = None
 

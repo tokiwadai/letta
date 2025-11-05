@@ -10,7 +10,8 @@ from openai.types.chat.chat_completion_chunk import Choice, ChoiceDelta
 from letta.agents.agent_loop import AgentLoop
 from letta.agents.base_agent_v2 import BaseAgentV2
 from letta.constants import REDIS_RUN_ID_PREFIX
-from letta.data_sources.redis_client import NoopAsyncRedisClient, get_redis_client
+from letta.data_sources.cache_client import get_cache_client
+from letta.data_sources.redis_client import NoopAsyncRedisClient
 from letta.errors import (
     LettaInvalidArgumentError,
     LettaServiceUnavailableError,
@@ -82,8 +83,8 @@ class StreamingService:
         request_start_timestamp_ns = get_utc_timestamp_ns()
         MetricRegistry().user_message_counter.add(1, get_ctx_attributes())
 
-        # get redis client
-        redis_client = await get_redis_client()
+        # get cache client (Redis or Valkey)
+        cache_client = await get_cache_client()
 
         # load agent and check eligibility
         agent = await self.server.agent_manager.get_agent_by_id_async(
@@ -99,7 +100,7 @@ class StreamingService:
         run_update_metadata = None
         if settings.track_agent_run:
             run = await self._create_run(agent_id, request, run_type, actor)
-            await redis_client.set(f"{REDIS_RUN_ID_PREFIX}:{agent_id}", run.id if run else None)
+            await cache_client.set(f"{REDIS_RUN_ID_PREFIX}:{agent_id}", run.id if run else None)
 
         try:
             if agent_eligible and model_compatible:
@@ -121,18 +122,19 @@ class StreamingService:
 
                 # handle background streaming if requested
                 if request.background and settings.track_agent_run:
-                    if isinstance(redis_client, NoopAsyncRedisClient):
+                    # Check if cache backend is available for background streaming
+                    if hasattr(cache_client, '__class__') and 'Noop' in cache_client.__class__.__name__:
+                        backend = getattr(settings, 'cache_backend', 'redis')
                         raise LettaServiceUnavailableError(
-                            f"Background streaming requires Redis to be running. "
-                            f"Please ensure Redis is properly configured. "
-                            f"LETTA_REDIS_HOST: {settings.redis_host}, LETTA_REDIS_PORT: {settings.redis_port}",
-                            service_name="redis",
+                            f"Background streaming requires a cache backend ({backend}) to be running. "
+                            f"Please ensure your cache backend is properly configured.",
+                            service_name="cache",
                         )
 
                     safe_create_task(
                         create_background_stream_processor(
                             stream_generator=raw_stream,
-                            redis_client=redis_client,
+                            redis_client=cache_client,  # Pass cache client (works with both Redis and Valkey)
                             run_id=run.id,
                             run_manager=self.server.run_manager,
                             actor=actor,

@@ -6,7 +6,7 @@ import time
 from collections import defaultdict
 from typing import AsyncIterator, Dict, List, Optional
 
-from letta.data_sources.redis_client import AsyncRedisClient
+from letta.data_sources.cache_client import CacheClient
 from letta.log import get_logger
 from letta.schemas.enums import RunStatus
 from letta.schemas.letta_stop_reason import StopReasonType
@@ -31,7 +31,7 @@ class RedisSSEStreamWriter:
 
     def __init__(
         self,
-        redis_client: AsyncRedisClient,
+        redis_client: CacheClient,
         flush_interval: float = 0.5,
         flush_size: int = 50,
         stream_ttl_seconds: int = 10800,  # 3 hours default
@@ -41,7 +41,7 @@ class RedisSSEStreamWriter:
         Initialize the Redis SSE stream writer.
 
         Args:
-            redis_client: Redis client instance
+            redis_client: Cache client instance (Redis or Valkey)
             flush_interval: Seconds between automatic flushes
             flush_size: Number of chunks to buffer before flushing
             stream_ttl_seconds: TTL for streams in seconds (default: 6 hours)

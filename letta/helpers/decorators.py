@@ -7,7 +7,7 @@ from typing import Callable
 from pydantic import BaseModel
 
 from letta.constants import REDIS_DEFAULT_CACHE_PREFIX
-from letta.data_sources.redis_client import NoopAsyncRedisClient, get_redis_client
+from letta.data_sources.cache_client import get_cache_client
 from letta.log import get_logger
 from letta.plugins.plugins import get_experimental_checker
 from letta.settings import settings
@@ -109,13 +109,13 @@ def async_redis_cache(
 
         @wraps(func)
         async def async_wrapper(*args, **kwargs):
-            redis_client = await get_redis_client()
+            cache_client = await get_cache_client()
 
             # Don't bother going through other operations for no reason.
-            if isinstance(redis_client, NoopAsyncRedisClient):
+            if hasattr(cache_client, '__class__') and 'Noop' in cache_client.__class__.__name__:
                 return await func(*args, **kwargs)
             cache_key = get_cache_key(*args, **kwargs)
-            cached_value = await redis_client.get(cache_key)
+            cached_value = await cache_client.get(cache_key)
 
             try:
                 if cached_value is not None:
@@ -130,21 +130,21 @@ def async_redis_cache(
             result = await func(*args, **kwargs)
             try:
                 if model_class:
-                    await redis_client.set(cache_key, result.model_dump_json(), ex=ttl_s)
+                    await cache_client.set(cache_key, result.model_dump_json(), ex=ttl_s)
                 elif isinstance(result, (dict, list, str, int, float, bool)):
-                    await redis_client.set(cache_key, json.dumps(result), ex=ttl_s)
+                    await cache_client.set(cache_key, json.dumps(result), ex=ttl_s)
                 else:
                     logger.warning(f"Cannot cache result of type {type(result).__name__} for {func.__name__}")
             except Exception as e:
-                logger.warning(f"Redis cache set failed: {e}")
+                logger.warning(f"Cache set failed: {e}")
             return result
 
         async def invalidate(*args, **kwargs) -> bool:
             stats.invalidations += 1
             try:
-                redis_client = await get_redis_client()
+                cache_client = await get_cache_client()
                 cache_key = get_cache_key(*args, **kwargs)
-                return (await redis_client.delete(cache_key)) > 0
+                return (await cache_client.delete(cache_key)) > 0
             except Exception as e:
                 logger.error(f"Failed to invalidate cache: {e}")
                 return False

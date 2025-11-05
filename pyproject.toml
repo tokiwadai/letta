@@ -85,6 +85,7 @@ postgres = [
     "asyncpg>=0.30.0",
 ]
 redis = ["redis>=6.2.0"]
+valkey = ["valkey-glide>=1.0.0"]
 pinecone = ["pinecone[asyncio]>=7.3.0"]
 sqlite = ["aiosqlite>=0.21.0", "sqlite-vec>=0.1.7a2"]
 
